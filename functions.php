@@ -1,4 +1,3 @@
-
 <?php
 
 // Memanggil file config.php untuk menghubungkan aplikasi dengan database

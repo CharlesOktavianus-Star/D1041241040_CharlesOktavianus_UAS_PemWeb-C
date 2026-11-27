@@ -1,4 +1,3 @@
-
 <?php
 
 // Memanggil file functions.php
