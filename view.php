@@ -103,25 +103,38 @@ include 'header.php';
         <p class="question-text" style="font-size:16px;margin:10px 0 12px"><?= e(trim($q['body'])) ?></p>
 
         <!-- Menampilkan tombol ubah dan hapus jika pengguna memiliki izin -->
-        <?php if (user() && canManage($q)): ?>
+        <!-- Menampilkan tombol ubah (khusus pemilik) dan hapus (pemilik atau developer) -->
+        <?php
+        $currentUser = user();
+        $canEditQuestion = $currentUser && ((int) $currentUser['id'] === (int) $q['user_id']);
+        $canDeleteQuestion = $currentUser && (
+            (int) $currentUser['id'] === (int) $q['user_id'] ||
+            ($currentUser['role'] ?? '') === 'developer'
+        );
+        ?>
+        <?php if ($canEditQuestion || $canDeleteQuestion): ?>
 
             <div class="actions">
 
-                <a class="btn secondary" href="edit.php?id=<?= $id ?>">
-                    Ubah pertanyaan
-                </a>
+                <?php if ($canEditQuestion): ?>
+                    <a class="btn secondary" href="edit.php?id=<?= $id ?>">
+                        Ubah pertanyaan
+                    </a>
+                <?php endif; ?>
 
-                <!-- Form untuk menghapus pertanyaan -->
-                <form method="post" action="delete.php">
+                <?php if ($canDeleteQuestion): ?>
+                    <!-- Form untuk menghapus pertanyaan -->
+                    <form method="post" action="delete.php">
 
-                    <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
-                    <input type="hidden" name="id" value="<?= $id ?>">
+                        <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
+                        <input type="hidden" name="id" value="<?= $id ?>">
 
-                    <button class="btn danger" type="submit">
-                        Hapus
-                    </button>
+                        <button class="btn danger" type="submit">
+                            Hapus
+                        </button>
 
-                </form>
+                    </form>
+                <?php endif; ?>
 
             </div>
 
@@ -142,6 +155,7 @@ include 'header.php';
         <?php endif; ?>
 
         <!-- Mengulang dan menampilkan seluruh jawaban -->
+        <!-- Mengulang dan menampilkan seluruh jawaban -->
         <?php foreach ($answers as $a): ?>
 
             <div class="answer">
@@ -159,7 +173,39 @@ include 'header.php';
                 </div>
 
                 <!-- Menampilkan isi jawaban -->
-                <p style="white-space:pre-wrap;margin:0"> <?= e(trim($a['body'])) ?></p>
+                <p style="white-space:pre-wrap;margin:6px 0 0"><?= e(trim($a['body'])) ?></p>
+
+                <!-- Tombol ubah hanya untuk penulis jawaban; hapus untuk penulis jawaban atau developer -->
+                <?php
+                $canEditAnswer = $currentUser && ((int) $currentUser['id'] === (int) $a['user_id']);
+                $canDeleteAnswer = $currentUser && (
+                    (int) $currentUser['id'] === (int) $a['user_id'] ||
+                    ($currentUser['role'] ?? '') === 'developer'
+                );
+                ?>
+                <?php if ($canEditAnswer || $canDeleteAnswer): ?>
+                    <div class="actions" style="margin-top:8px">
+
+                        <?php if ($canEditAnswer): ?>
+                            <a class="btn secondary" href="edit_answer.php?id=<?= (int) $a['id'] ?>" style="padding:6px 11px;font-size:12px">
+                                Ubah jawaban
+                            </a>
+                        <?php endif; ?>
+
+                        <?php if ($canDeleteAnswer): ?>
+                            <form method="post" action="delete_answer.php" onsubmit="return confirm('Hapus jawaban ini?');">
+                                <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
+                                <input type="hidden" name="answer_id" value="<?= (int) $a['id'] ?>">
+                                <input type="hidden" name="question_id" value="<?= (int) $id ?>">
+                                <button class="btn danger" type="submit" style="padding:6px 11px;font-size:12px">
+                                    Hapus
+                                </button>
+                            </form>
+                        <?php endif; ?>
+
+                    </div>
+                <?php endif; ?>
+
             </div>
 
         <?php endforeach; ?>

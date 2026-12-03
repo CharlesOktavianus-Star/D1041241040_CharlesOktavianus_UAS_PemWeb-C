@@ -19,8 +19,8 @@ if (!$q) {
     die('Pertanyaan tidak ditemukan.');
 }
 
-// Memeriksa apakah pengguna memiliki izin untuk mengubah pertanyaan
-if (!canManage($q)) {
+// Memeriksa apakah pengguna adalah pemilik pertanyaan
+if ((int) user()['id'] !== (int) $q['user_id']) {
     die('Kamu tidak memiliki akses untuk mengubah pertanyaan ini.');
 }
 

@@ -84,7 +84,8 @@ a{
 .brand-logo {
     width: 36px;
     height: 36px;
-    object-fit: contain;
+    border-radius: 50%;
+    object-fit: cover;
     margin-right: 8px;
     flex-shrink: 0;
 }
