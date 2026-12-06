@@ -28,13 +28,15 @@ CREATE TABLE IF NOT EXISTS questions (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE        -- Hapus pertanyaan jika user dihapus
 ) ENGINE=InnoDB;
 
--- Tabel jawaban (menyimpan balasan/jawaban atas pertanyaan)
+-- Tabel jawaban (menyimpan balasan/jawaban utama maupun balasan bertingkat)
 CREATE TABLE IF NOT EXISTS answers (
-    id INT AUTO_INCREMENT PRIMARY KEY,                                  -- ID unik jawaban
+    id INT AUTO_INCREMENT PRIMARY KEY,                                  -- ID unik jawaban/balasan
     question_id INT NOT NULL,                                           -- ID pertanyaan yang dijawab
-    user_id INT NOT NULL,                                               -- ID pengguna pemberi jawaban
-    body TEXT NOT NULL,                                                 -- Isi jawaban
+    parent_id INT NULL DEFAULT NULL,                                    -- ID jawaban induk (NULL = jawaban utama, terisi = balasan)
+    user_id INT NOT NULL,                                               -- ID pengguna pemberi jawaban/balasan
+    body TEXT NOT NULL,                                                 -- Isi jawaban/balasan
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,                      -- Waktu jawaban dibuat
     FOREIGN KEY (question_id) REFERENCES questions(id) ON DELETE CASCADE, -- Hapus jawaban jika pertanyaan dihapus
+    FOREIGN KEY (parent_id) REFERENCES answers(id) ON DELETE CASCADE,     -- Hapus balasan jika jawaban induk dihapus
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE        -- Hapus jawaban jika user dihapus
 ) ENGINE=InnoDB;

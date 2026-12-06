@@ -34,7 +34,7 @@ if (!$isOwner && !$isDeveloper) {
     die('Kamu tidak memiliki izin untuk menghapus jawaban ini.');
 }
 
-// Hapus jawaban
+// Hapus jawaban (balasan di bawahnya otomatis terhapus jika FK memakai ON DELETE CASCADE)
 $del = $pdo->prepare('DELETE FROM answers WHERE id = ?');
 $del->execute([$answerId]);
 

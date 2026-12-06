@@ -31,9 +31,11 @@ if (!$isOwner) {
     die('Kamu tidak memiliki izin untuk mengubah jawaban ini.');
 }
 
+$isReply    = !empty($answer['parent_id']);
+$labelItem  = $isReply ? 'balasan' : 'jawaban';
 $questionId = (int) $answer['question_id'];
-$error = '';
-$body = $answer['body'];
+$error      = '';
+$body       = $answer['body'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     checkCsrf();
@@ -41,7 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $body = trim($_POST['body'] ?? '');
 
     if ($body === '') {
-        $error = 'Isi jawaban tidak boleh kosong.';
+        $error = 'Isi ' . $labelItem . ' tidak boleh kosong.';
     } else {
         $upd = $pdo->prepare('UPDATE answers SET body = ? WHERE id = ? AND user_id = ?');
         $upd->execute([$body, $answerId, $currentUser['id']]);
@@ -50,7 +52,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$pageTitle = 'Ubah Jawaban';
+$pageTitle = $isReply ? 'Ubah Balasan' : 'Ubah Jawaban';
 include 'header.php';
 ?>
 
@@ -58,7 +60,7 @@ include 'header.php';
     <a class="muted small" href="view.php?id=<?= $questionId ?>">← Kembali ke pertanyaan</a>
 
     <div class="card form-card" style="margin-top:15px">
-        <h1>Ubah jawaban</h1>
+        <h1><?= $isReply ? 'Ubah balasan' : 'Ubah jawaban' ?></h1>
         <p class="muted small">
             Pertanyaan: <strong><?= e($answer['question_title']) ?></strong>
         </p>
@@ -71,7 +73,7 @@ include 'header.php';
             <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
             <input type="hidden" name="answer_id" value="<?= $answerId ?>">
 
-            <label for="body">Isi jawaban</label>
+            <label for="body"><?= $isReply ? 'Isi balasan' : 'Isi jawaban' ?></label>
             <textarea id="body" name="body" required><?= e($body) ?></textarea>
 
             <div class="actions">

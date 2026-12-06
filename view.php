@@ -20,26 +20,38 @@ $q = $stmt->fetch(PDO::FETCH_ASSOC);
 // Memeriksa apakah pertanyaan ditemukan
 if (!$q) die('Pertanyaan tidak ditemukan.');
 
-// Memproses jawaban ketika form dikirim
+// Memproses jawaban atau balasan ketika form dikirim
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // Memastikan pengguna sudah login dan memeriksa CSRF
     requireLogin();
     checkCsrf();
 
-    // Mengambil isi jawaban dari form
-    $body = trim($_POST['body'] ?? '');
+    // Mengambil isi jawaban dan ID induk (jika membalas jawaban tertentu)
+    $body     = trim($_POST['body'] ?? '');
+    $parentId = !empty($_POST['parent_id']) ? (int) $_POST['parent_id'] : null;
 
     // Memastikan isi jawaban tidak kosong
     if ($body !== '') {
 
-        // Menyimpan jawaban ke database
+        // Memvalidasi bahwa parent_id valid dan milik pertanyaan yang sama
+        if ($parentId !== null) {
+            $checkParent = $pdo->prepare(
+                'SELECT id FROM answers WHERE id = ? AND question_id = ? LIMIT 1'
+            );
+            $checkParent->execute([$parentId, $id]);
+            if (!$checkParent->fetch()) {
+                $parentId = null;
+            }
+        }
+
+        // Menyimpan jawaban atau balasan ke database
         $add = $pdo->prepare(
-            'INSERT INTO answers(question_id, user_id, body)
-             VALUES(?,?,?)'
+            'INSERT INTO answers(question_id, parent_id, user_id, body)
+             VALUES(?,?,?,?)'
         );
 
-        $add->execute([$id, user()['id'], $body]);
+        $add->execute([$id, $parentId, user()['id'], $body]);
 
         // Mengarahkan kembali ke halaman pertanyaan
         go('view.php?id=' . $id);
@@ -53,17 +65,66 @@ $ans = $pdo->prepare(
      FROM answers
      JOIN users ON users.id = answers.user_id
      WHERE question_id = ?
-     ORDER BY answers.created_at ASC'
+     ORDER BY answers.created_at ASC, answers.id ASC'
 );
 
 $ans->execute([$id]);
 $answers = $ans->fetchAll(PDO::FETCH_ASSOC);
 
+// Memisahkan jawaban menjadi 2 tingkat: jawaban utama (parent_id kosong) dan balasan
+$topAnswers      = [];
+$repliesByParent = [];
+
+foreach ($answers as $row) {
+    $pid = !empty($row['parent_id']) ? (int) $row['parent_id'] : null;
+    if ($pid === null) {
+        $topAnswers[] = $row;
+    } else {
+        $repliesByParent[$pid][] = $row;
+    }
+}
+
 // Menentukan judul halaman dan menampilkan header
 $pageTitle = $q['title'];
 include 'header.php';
+$currentUser = user();
 
 ?>
+
+<style>
+    .thread-reply {
+        margin-left: 26px;
+        margin-top: 10px;
+        padding: 10px 14px;
+        border-left: 3px solid var(--primary, #6366f1);
+        border-radius: 0 8px 8px 0;
+        background: rgba(99, 102, 241, 0.06);
+    }
+    .btn-reply {
+        background: none;
+        border: none;
+        color: var(--primary, #6366f1);
+        font-weight: 600;
+        font-size: 13px;
+        cursor: pointer;
+        padding: 4px 0;
+    }
+    .btn-reply:hover {
+        text-decoration: underline;
+    }
+    .reply-target-bar {
+        display: none;
+        margin-bottom: 10px;
+        padding: 8px 12px;
+        border-radius: 6px;
+        background: rgba(99, 102, 241, 0.12);
+        font-size: 13px;
+    }
+    .reply-target-bar button {
+        margin-left: 8px;
+        cursor: pointer;
+    }
+</style>
 
 <!-- Bagian utama halaman detail pertanyaan -->
 <main class="container">
@@ -102,10 +163,8 @@ include 'header.php';
         <!-- Menampilkan isi pertanyaan -->
         <p class="question-text" style="font-size:16px;margin:10px 0 12px"><?= e(trim($q['body'])) ?></p>
 
-        <!-- Menampilkan tombol ubah dan hapus jika pengguna memiliki izin -->
         <!-- Menampilkan tombol ubah (khusus pemilik) dan hapus (pemilik atau developer) -->
         <?php
-        $currentUser = user();
         $canEditQuestion = $currentUser && ((int) $currentUser['id'] === (int) $q['user_id']);
         $canDeleteQuestion = $currentUser && (
             (int) $currentUser['id'] === (int) $q['user_id'] ||
@@ -154,11 +213,11 @@ include 'header.php';
             </p>
         <?php endif; ?>
 
-        <!-- Mengulang dan menampilkan seluruh jawaban -->
-        <!-- Mengulang dan menampilkan seluruh jawaban -->
-        <?php foreach ($answers as $a): ?>
+        <!-- Mengulang dan menampilkan jawaban utama beserta balasannya -->
+        <?php foreach ($topAnswers as $a): ?>
+            <?php $ansId = (int) $a['id']; ?>
 
-            <div class="answer">
+            <div class="answer" id="answer-<?= $ansId ?>">
 
                 <strong><?= e($a['name']) ?></strong>
 
@@ -175,6 +234,21 @@ include 'header.php';
                 <!-- Menampilkan isi jawaban -->
                 <p style="white-space:pre-wrap;margin:6px 0 0"><?= e(trim($a['body'])) ?></p>
 
+                <!-- Tombol balas jawaban utama -->
+                <?php if ($currentUser): ?>
+                    <div style="margin-top:6px">
+                        <button
+                            type="button"
+                            class="btn-reply"
+                            data-parent-id="<?= $ansId ?>"
+                            data-reply-to="<?= e($a['name']) ?>"
+                            data-is-root="1"
+                        >
+                            ↳ Balas
+                        </button>
+                    </div>
+                <?php endif; ?>
+
                 <!-- Tombol ubah hanya untuk penulis jawaban; hapus untuk penulis jawaban atau developer -->
                 <?php
                 $canEditAnswer = $currentUser && ((int) $currentUser['id'] === (int) $a['user_id']);
@@ -187,7 +261,7 @@ include 'header.php';
                     <div class="actions" style="margin-top:8px">
 
                         <?php if ($canEditAnswer): ?>
-                            <a class="btn secondary" href="edit_answer.php?id=<?= (int) $a['id'] ?>" style="padding:6px 11px;font-size:12px">
+                            <a class="btn secondary" href="edit_answer.php?id=<?= $ansId ?>" style="padding:6px 11px;font-size:12px">
                                 Ubah jawaban
                             </a>
                         <?php endif; ?>
@@ -195,7 +269,7 @@ include 'header.php';
                         <?php if ($canDeleteAnswer): ?>
                             <form method="post" action="delete_answer.php" onsubmit="return confirm('Hapus jawaban ini?');">
                                 <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
-                                <input type="hidden" name="answer_id" value="<?= (int) $a['id'] ?>">
+                                <input type="hidden" name="answer_id" value="<?= $ansId ?>">
                                 <input type="hidden" name="question_id" value="<?= (int) $id ?>">
                                 <button class="btn danger" type="submit" style="padding:6px 11px;font-size:12px">
                                     Hapus
@@ -206,6 +280,92 @@ include 'header.php';
                     </div>
                 <?php endif; ?>
 
+                <!-- Kelas ke-2: Daftar balasan untuk jawaban ini -->
+                <?php if (!empty($repliesByParent[$ansId])): ?>
+                    <?php foreach ($repliesByParent[$ansId] as $r): ?>
+                        <?php
+                        $repId        = (int) $r['id'];
+                        $rawReplyBody = trim($r['body']);
+                        $replyTarget  = $a['name'];
+
+                        // Jika balasan diawali @Nama, tampilkan nama tersebut sebagai target balasan
+                        if (preg_match('/^@([^\r\n]+?)\s{2,}(.*)$/s', $rawReplyBody, $m)) {
+                            $replyTarget  = $m[1];
+                            $rawReplyBody = $m[2];
+                        } elseif (preg_match('/^@([^\s]+)\s+(.*)$/s', $rawReplyBody, $m)) {
+                            $replyTarget  = $m[1];
+                            $rawReplyBody = $m[2];
+                        }
+                        ?>
+
+                        <div class="thread-reply" id="answer-<?= $repId ?>">
+
+                            <strong><?= e($r['name']) ?></strong>
+
+                            <?php if ($r['role'] === 'developer'): ?>
+                                <span class="developer">✦ Developer</span>
+                            <?php endif; ?>
+
+                            <span class="muted small">
+                                membalas <strong><?= e($replyTarget) ?></strong>
+                            </span>
+
+                            <div class="muted small">
+                                <?= date('d M Y, H:i', strtotime($r['created_at'])) ?>
+                            </div>
+
+                            <p style="white-space:pre-wrap;margin:6px 0 0"><?= e($rawReplyBody) ?></p>
+
+                            <!-- Tombol balas di dalam thread yang sama -->
+                            <?php if ($currentUser): ?>
+                                <div style="margin-top:6px">
+                                    <button
+                                        type="button"
+                                        class="btn-reply"
+                                        data-parent-id="<?= $ansId ?>"
+                                        data-reply-to="<?= e($r['name']) ?>"
+                                        data-is-root="0"
+                                    >
+                                        ↳ Balas
+                                    </button>
+                                </div>
+                            <?php endif; ?>
+
+                            <?php
+                            $canEditReply = $currentUser && ((int) $currentUser['id'] === (int) $r['user_id']);
+                            $canDeleteReply = $currentUser && (
+                                (int) $currentUser['id'] === (int) $r['user_id'] ||
+                                ($currentUser['role'] ?? '') === 'developer'
+                            );
+                            ?>
+                            <?php if ($canEditReply || $canDeleteReply): ?>
+                                <div class="actions" style="margin-top:8px">
+
+                                    <?php if ($canEditReply): ?>
+                                        <a class="btn secondary" href="edit_answer.php?id=<?= $repId ?>" style="padding:6px 11px;font-size:12px">
+                                            Ubah balasan
+                                        </a>
+                                    <?php endif; ?>
+
+                                    <?php if ($canDeleteReply): ?>
+                                        <form method="post" action="delete_answer.php" onsubmit="return confirm('Hapus balasan ini?');">
+                                            <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
+                                            <input type="hidden" name="answer_id" value="<?= $repId ?>">
+                                            <input type="hidden" name="question_id" value="<?= (int) $id ?>">
+                                            <button class="btn danger" type="submit" style="padding:6px 11px;font-size:12px">
+                                                Hapus
+                                            </button>
+                                        </form>
+                                    <?php endif; ?>
+
+                                </div>
+                            <?php endif; ?>
+
+                        </div>
+
+                    <?php endforeach; ?>
+                <?php endif; ?>
+
             </div>
 
         <?php endforeach; ?>
@@ -213,24 +373,31 @@ include 'header.php';
     </section>
 
     <!-- Menampilkan form jawaban jika pengguna sudah login -->
-    <?php if (user()): ?>
+    <?php if ($currentUser): ?>
 
-        <section class="card">
+        <section class="card" id="answerFormSection">
 
-            <h3>Tulis jawaban</h3>
+            <h3 id="answerFormTitle">Tulis jawaban</h3>
 
-            <form method="post">
+            <form method="post" id="answerForm">
 
                 <input type="hidden" name="csrf" value="<?= e(csrfToken()) ?>">
+                <input type="hidden" name="parent_id" id="parentIdInput" value="">
 
-                <!-- Kolom untuk menulis jawaban -->
+                <div class="reply-target-bar" id="replyTargetBar">
+                    Membalas <strong id="replyTargetName"></strong>
+                    <button type="button" id="cancelReplyBtn">Batal</button>
+                </div>
+
+                <!-- Kolom untuk menulis jawaban atau balasan -->
                 <textarea
                     name="body"
+                    id="answerBodyInput"
                     required
                     placeholder="Bagikan jawaban atau pendapatmu..."
                 ></textarea>
 
-                <button class="btn" type="submit">
+                <button class="btn" type="submit" id="answerSubmitBtn">
                     Kirim jawaban
                 </button>
 
@@ -255,6 +422,58 @@ include 'header.php';
     <?php endif; ?>
 
 </main>
+
+<script>
+let currentPrefix = '';
+
+document.querySelectorAll('.btn-reply').forEach((btn) => {
+    btn.addEventListener('click', () => {
+        const parentId = btn.getAttribute('data-parent-id');
+        const replyTo = btn.getAttribute('data-reply-to');
+        const isRoot = btn.getAttribute('data-is-root') === '1';
+
+        document.getElementById('parentIdInput').value = parentId;
+        document.getElementById('replyTargetName').textContent = replyTo;
+        document.getElementById('replyTargetBar').style.display = 'block';
+        document.getElementById('answerFormTitle').textContent = 'Tulis balasan';
+        document.getElementById('answerSubmitBtn').textContent = 'Kirim balasan';
+
+        const textarea = document.getElementById('answerBodyInput');
+        if (currentPrefix && textarea.value.startsWith(currentPrefix)) {
+            textarea.value = textarea.value.slice(currentPrefix.length);
+        }
+
+        // Jika membalas balasan (bukan jawaban utama), sisipkan penanda target nama
+        if (!isRoot) {
+            currentPrefix = `@${replyTo}  `;
+            textarea.value = currentPrefix + textarea.value;
+        } else {
+            currentPrefix = '';
+        }
+
+        textarea.placeholder = `Tulis balasan untuk ${replyTo}...`;
+        textarea.focus();
+        document.getElementById('answerFormSection').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+});
+
+const cancelBtn = document.getElementById('cancelReplyBtn');
+if (cancelBtn) {
+    cancelBtn.addEventListener('click', () => {
+        const textarea = document.getElementById('answerBodyInput');
+        if (currentPrefix && textarea.value.startsWith(currentPrefix)) {
+            textarea.value = textarea.value.slice(currentPrefix.length);
+        }
+        currentPrefix = '';
+
+        document.getElementById('parentIdInput').value = '';
+        document.getElementById('replyTargetBar').style.display = 'none';
+        document.getElementById('answerFormTitle').textContent = 'Tulis jawaban';
+        document.getElementById('answerSubmitBtn').textContent = 'Kirim jawaban';
+        textarea.placeholder = 'Bagikan jawaban atau pendapatmu...';
+    });
+}
+</script>
 
 <!-- Memanggil footer halaman -->
 <?php include 'footer.php'; ?>
