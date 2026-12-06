@@ -7,3 +7,6 @@
 ## Progres Tahap 3
 * Repository GitHub: https://github.com/CharlesOktavianus-Star/D1041241040_CharlesOktavianus_UAS_PemWeb-C
 * Ringkasan progres tahap 3: Penyesuaian bentuk logo menjadi bulat, penambahan fitur hapus jawaban sendiri serta otorisasi developer untuk menghapus jawaban pengguna, dan pembaruan hak akses role developer agar hanya dapat mengubah pertanyaan maupun jawaban milik sendiri namun tetap dapat menghapus pertanyaan dan jawaban milik pengguna lain.
+## Progres Tahap 4
+* Repository GitHub: https://github.com/CharlesOktavianus-Star/D1041241040_CharlesOktavianus_UAS_PemWeb-C
+* Ringkasan progres tahap 4: Perubahan fitur diskusi menjadi model thread bertingkat (nested) agar balasan dan alur percakapan lebih terstruktur.
